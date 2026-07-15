@@ -122,6 +122,19 @@ arn:aws:iam::123456789012:user/vivek-dev
 
 ---
 
+## 🛠️ How to Use These Labs (GUI vs CLI)
+
+You can complete these labs in two ways:
+1. **AWS Management Console (GUI):** This is the web interface (`https://console.aws.amazon.com`). Best for beginners to visualize what they are doing.
+2. **AWS CLI (Command Line):** Best for DevOps engineers. 
+   - **Where to run CLI commands?** 
+     - **Option A (Local):** Install AWS CLI on your local terminal (Linux/Mac/Windows) and run `aws configure`.
+     - **Option B (CloudShell):** Use **AWS CloudShell** (a browser-based terminal available directly in the AWS Console. It is pre-authenticated with your login! Just click the terminal icon `>_` at the top right of the AWS Console).
+
+*In the labs below, we provide BOTH methods so you can learn visually first, and then see how it's done in the real DevOps world!*
+
+---
+
 ## 💻 HANDS-ON PRACTICALS
 
 ---
@@ -192,43 +205,31 @@ aws iam get-user --user-name vivek-admin
 - `vivek-dev` → developer (needs EC2 read + S3 full access)
 - `vivek-ops` → devops engineer (needs EC2 full + EKS full + S3 full)
 
-**Step 1: Create Groups**
+**🔹 Method 1: Using AWS Console (GUI)**
+1. Go to **IAM → User groups → Create group**.
+2. Name: `developers`.
+3. Under **Attach permissions policies**, search for and check `AmazonEC2ReadOnlyAccess` and `AmazonS3FullAccess`. Click **Create group**.
+4. Repeat to create `devops-engineers` group and attach `AmazonEC2FullAccess` and `AmazonS3FullAccess`.
+5. Go to **IAM → Users → Create user**.
+6. Username: `vivek-dev`. Click **Next**.
+7. Select **Add user to group**, check `developers`, and click **Next → Create user**.
+8. Repeat to create `vivek-ops` and add to the `devops-engineers` group.
+
+**🔹 Method 2: Using AWS CLI**
 ```bash
-# Create developer group
+# Step 1: Create Groups
 aws iam create-group --group-name developers
-
-# Create devops group
 aws iam create-group --group-name devops-engineers
-```
 
-**Step 2: Attach Policies to Groups**
-```bash
-# Developers: EC2 ReadOnly + S3 Full
-aws iam attach-group-policy \
-  --group-name developers \
-  --policy-arn arn:aws:iam::aws:policy/AmazonEC2ReadOnlyAccess
+# Step 2: Attach Policies to Groups
+aws iam attach-group-policy --group-name developers --policy-arn arn:aws:iam::aws:policy/AmazonEC2ReadOnlyAccess
+aws iam attach-group-policy --group-name developers --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
+aws iam attach-group-policy --group-name devops-engineers --policy-arn arn:aws:iam::aws:policy/AmazonEC2FullAccess
+aws iam attach-group-policy --group-name devops-engineers --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
 
-aws iam attach-group-policy \
-  --group-name developers \
-  --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
-
-# DevOps: EC2 Full + S3 Full
-aws iam attach-group-policy \
-  --group-name devops-engineers \
-  --policy-arn arn:aws:iam::aws:policy/AmazonEC2FullAccess
-
-aws iam attach-group-policy \
-  --group-name devops-engineers \
-  --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
-```
-
-**Step 3: Create Users and Add to Groups**
-```bash
-# Create users
+# Step 3: Create Users and Add to Groups
 aws iam create-user --user-name vivek-dev
 aws iam create-user --user-name vivek-ops
-
-# Add to groups
 aws iam add-user-to-group --user-name vivek-dev --group-name developers
 aws iam add-user-to-group --user-name vivek-ops --group-name devops-engineers
 
@@ -243,9 +244,10 @@ aws iam get-group --group-name devops-engineers
 
 **Goal:** Write your own policy — allow listing and reading S3 objects only from a specific bucket
 
-**Step 1: Create policy JSON file**
-```bash
-cat > s3-read-specific-bucket-policy.json << 'EOF'
+**🔹 Method 1: Using AWS Console (GUI)**
+1. Go to **IAM → Policies → Create policy**.
+2. Click the **JSON** tab and paste this code:
+```json
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -258,54 +260,46 @@ cat > s3-read-specific-bucket-policy.json << 'EOF'
     {
       "Sid": "AllowReadObjects",
       "Effect": "Allow",
-      "Action": [
-        "s3:GetObject",
-        "s3:GetObjectVersion"
-      ],
+      "Action": ["s3:GetObject", "s3:GetObjectVersion"],
       "Resource": "arn:aws:s3:::my-mern-app-bucket/*"
+    }
+  ]
+}
+```
+3. Click **Next**, name the policy `S3ReadSpecificBucket`, and click **Create policy**.
+4. Go to **IAM → Users → vivek-dev → Add permissions → Add permissions**.
+5. Select **Attach policies directly**, search for `S3ReadSpecificBucket`, select it, and click **Next → Add permissions**.
+
+**🔹 Method 2: Using AWS CLI**
+```bash
+# Step 1: Create policy JSON file
+cat > s3-read-specific-bucket-policy.json << 'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::my-mern-app-bucket"
     },
     {
-      "Sid": "DenyAllOtherBuckets",
-      "Effect": "Deny",
-      "Action": "s3:*",
-      "NotResource": [
-        "arn:aws:s3:::my-mern-app-bucket",
-        "arn:aws:s3:::my-mern-app-bucket/*"
-      ]
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:GetObjectVersion"],
+      "Resource": "arn:aws:s3:::my-mern-app-bucket/*"
     }
   ]
 }
 EOF
-```
 
-**Step 2: Create the policy in AWS**
-```bash
+# Step 2: Create the policy in AWS
 aws iam create-policy \
   --policy-name S3ReadSpecificBucket \
-  --policy-document file://s3-read-specific-bucket-policy.json \
-  --description "Allows read-only access to my-mern-app-bucket only"
+  --policy-document file://s3-read-specific-bucket-policy.json
 
-# Note the Policy ARN from output — looks like:
-# arn:aws:iam::123456789012:policy/S3ReadSpecificBucket
-```
-
-**Step 3: Attach to user**
-```bash
+# Step 3: Attach to user (replace YOUR_ACCOUNT_ID)
 aws iam attach-user-policy \
   --user-name vivek-dev \
   --policy-arn arn:aws:iam::YOUR_ACCOUNT_ID:policy/S3ReadSpecificBucket
-```
-
-**Step 4: Verify the policy**
-```bash
-# List policies attached to user
-aws iam list-attached-user-policies --user-name vivek-dev
-
-# Simulate what the user can do (Policy Simulator)
-aws iam simulate-principal-policy \
-  --policy-source-arn arn:aws:iam::YOUR_ACCOUNT_ID:user/vivek-dev \
-  --action-names s3:GetObject \
-  --resource-arns arn:aws:s3:::my-mern-app-bucket/test.txt
 ```
 
 ---
@@ -316,55 +310,33 @@ aws iam simulate-principal-policy \
 
 **Concept:** EC2 instance assumes a role → gets temporary credentials automatically → can access S3
 
-**Step 1: Create a Trust Policy (who can assume this role)**
+**🔹 Method 1: Using AWS Console (GUI)**
+1. Go to **IAM → Roles → Create role**.
+2. **Trusted entity type:** Select **AWS service**.
+3. **Use case:** Select **EC2**. Click **Next**.
+4. **Add permissions:** Search for and select `AmazonS3ReadOnlyAccess`. Click **Next**.
+5. **Role name:** Enter `EC2-S3-Access-Role`.
+6. Click **Create role**. *(Note: The console automatically creates the Instance Profile for you!)*
+
+**🔹 Method 2: Using AWS CLI**
 ```bash
+# Step 1: Create a Trust Policy (who can assume this role)
 cat > ec2-trust-policy.json << 'EOF'
 {
   "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Service": "ec2.amazonaws.com"
-      },
-      "Action": "sts:AssumeRole"
-    }
-  ]
+  "Statement": [{"Effect": "Allow", "Principal": {"Service": "ec2.amazonaws.com"}, "Action": "sts:AssumeRole"}]
 }
 EOF
-```
 
-**Step 2: Create the Role**
-```bash
-aws iam create-role \
-  --role-name EC2-S3-Access-Role \
-  --assume-role-policy-document file://ec2-trust-policy.json \
-  --description "Allows EC2 instances to access S3"
-```
+# Step 2: Create the Role
+aws iam create-role --role-name EC2-S3-Access-Role --assume-role-policy-document file://ec2-trust-policy.json
 
-**Step 3: Attach S3 policy to the role**
-```bash
-aws iam attach-role-policy \
-  --role-name EC2-S3-Access-Role \
-  --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
-```
+# Step 3: Attach S3 policy to the role
+aws iam attach-role-policy --role-name EC2-S3-Access-Role --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
 
-**Step 4: Create Instance Profile (required to attach role to EC2)**
-```bash
-# Create instance profile
-aws iam create-instance-profile \
-  --instance-profile-name EC2-S3-Access-Profile
-
-# Add role to instance profile
-aws iam add-role-to-instance-profile \
-  --instance-profile-name EC2-S3-Access-Profile \
-  --role-name EC2-S3-Access-Role
-```
-
-**Step 5: Verify**
-```bash
-aws iam get-role --role-name EC2-S3-Access-Role
-aws iam list-attached-role-policies --role-name EC2-S3-Access-Role
+# Step 4: Create Instance Profile (CLI requires this extra step to attach roles to EC2)
+aws iam create-instance-profile --instance-profile-name EC2-S3-Access-Profile
+aws iam add-role-to-instance-profile --instance-profile-name EC2-S3-Access-Profile --role-name EC2-S3-Access-Role
 ```
 
 > **In EC2 Lab (next file):** You'll attach this role to an EC2 instance and test S3 access from inside the instance.
